@@ -47,15 +47,33 @@ jobs:
         run: |
           $kitVersion = "10.0.26100.0"
           $wdkRoot = Join-Path $env:GITHUB_WORKSPACE "packages/Microsoft.Windows.WDK.arm64.10.0.26100.1/c"
+
+          # The WDK ARM64 NuGet package supplies the WDK kernel headers/libs.
+          # The shared Windows SDK headers (including windot11.h) are in the
+          # architecture-neutral SDK CPP package. Overlay that exact SDK version
+          # into the root expected by the upstream build.ps1.
+          $sdkRoot = Join-Path $env:GITHUB_WORKSPACE "packages/Microsoft.Windows.SDK.CPP.10.0.26100.1/c"
+          $sdkShared = Join-Path $sdkRoot "Include/$kitVersion/shared"
+          $wdkShared = Join-Path $wdkRoot "Include/$kitVersion/shared"
+          if (-not (Test-Path -LiteralPath (Join-Path $sdkShared "windot11.h") -PathType Leaf)) {
+            throw "Windows SDK shared header not found: $(Join-Path $sdkShared 'windot11.h')"
+          }
+          New-Item -ItemType Directory -Path $wdkShared -Force | Out-Null
+          Copy-Item -Path (Join-Path $sdkShared "*") -Destination $wdkShared -Recurse -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $wdkShared "windot11.h") -PathType Leaf)) {
+            throw "Failed to stage windot11.h into the unified WDK include root."
+          }
+
           $required = @(
             (Join-Path $wdkRoot "Include/$kitVersion/km/ntddsd.h"),
             (Join-Path $wdkRoot "Include/$kitVersion/km/ndis.h"),
+            (Join-Path $wdkRoot "Include/$kitVersion/shared/windot11.h"),
             (Join-Path $wdkRoot "Lib/$kitVersion/km/arm64/sdbus.lib"),
             (Join-Path $wdkRoot "bin/$kitVersion/x86/Inf2Cat.exe")
           )
           foreach ($file in $required) {
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
-              throw "WDK NuGet layout/prerequisite missing: $file"
+              throw "WDK/SDK NuGet layout/prerequisite missing: $file"
             }
           }
 
