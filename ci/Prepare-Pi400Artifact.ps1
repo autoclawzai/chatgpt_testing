@@ -63,7 +63,7 @@ New-Item -ItemType Directory -Path $Destination -Force | Out-Null
 
 # Only the miniport for FN1 is staged. The upstream FN3 null INF does not
 # match this target's A9A6 FN3 ID; FN2 must remain completely unbound.
-Copy-Item -LiteralPath (Join-Path $sourcePackage "*") -Destination $Destination -Recurse -Force
+Copy-Item -Path (Join-Path $sourcePackage "*") -Destination $Destination -Recurse -Force
 Remove-Item -LiteralPath (Join-Path $Destination "cyw43455null") -Recurse -Force -ErrorAction SilentlyContinue
 if (Test-Path -LiteralPath (Join-Path $Destination "cyw43455null.inf")) {
     throw "Unexpected FN3 package found in FN1-only artifact."
