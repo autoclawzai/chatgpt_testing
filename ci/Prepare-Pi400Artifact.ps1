@@ -11,6 +11,10 @@ Set-StrictMode -Version Latest
 
 $BuildOutput = (Resolve-Path -LiteralPath $BuildOutput).Path
 $UpstreamRoot = (Resolve-Path -LiteralPath $UpstreamRoot).Path
+# Canonicalize Destination before using it for both filesystem operations and
+# the relative-path calculation in SHA256SUMS.txt. The workflow passes a
+# relative path (./artifact/...), so substring against it would corrupt hashes.
+$Destination = [IO.Path]::GetFullPath($Destination)
 $sourcePackage = Join-Path $BuildOutput "cyw43455"
 $infPath = Join-Path $sourcePackage "cyw43455.inf"
 $sysPath = Join-Path $sourcePackage "cyw43455.sys"
