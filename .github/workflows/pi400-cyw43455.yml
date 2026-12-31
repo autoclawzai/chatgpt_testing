@@ -47,6 +47,14 @@ jobs:
         run: |
           $kitVersion = "10.0.26100.0"
           $wdkRoot = Join-Path $env:GITHUB_WORKSPACE "packages/Microsoft.Windows.WDK.arm64.10.0.26100.1/c"
+          $sdkRoot = Join-Path $env:GITHUB_WORKSPACE "packages/Microsoft.Windows.SDK.CPP.10.0.26100.1/c"
+          $sdkShared = Join-Path $sdkRoot "Include/$kitVersion/shared"
+          if (-not (Test-Path -LiteralPath (Join-Path $sdkShared "windot11.h"))) {
+            throw "SDK NuGet shared headers missing: $sdkShared"
+          }
+          $wdkShared = Join-Path $wdkRoot "Include/$kitVersion/shared"
+          New-Item -ItemType Directory -Path $wdkShared -Force | Out-Null
+          Copy-Item -Path (Join-Path $sdkShared "*") -Destination $wdkShared -Recurse -Force
 
           # The WDK ARM64 NuGet package supplies the WDK kernel headers/libs.
           # The shared Windows SDK headers (including windot11.h) are in the
