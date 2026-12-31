@@ -38,7 +38,8 @@ jobs:
       - name: Restore pinned WDK and SDK packages
         shell: pwsh
         run: |
-          nuget restore ./ci/wdk-packages.config -PackagesDirectory ./packages -Source https://api.nuget.org/v3/index.json -NonInteractive -Verbosity normal
+          Copy-Item ./ci/wdk-packages.config ./packages.config -Force
+          nuget restore ./packages.config -PackagesDirectory ./packages -Source https://api.nuget.org/v3/index.json -NonInteractive -Verbosity normal
           if ($LASTEXITCODE -ne 0) { throw "NuGet restore failed: $LASTEXITCODE" }
 
       - name: Build ARM64 driver
