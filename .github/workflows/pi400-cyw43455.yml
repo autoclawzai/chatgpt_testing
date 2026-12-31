@@ -1,0 +1,92 @@
+name: Pi 400 CYW43455 ARM64 build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/pi400-cyw43455.yml"
+      - "ci/**"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pi400-cyw43455-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-arm64:
+    name: Build and validate FN1 package
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Checkout sandbox
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned TypixNode source
+        uses: actions/checkout@v4
+        with:
+          repository: TypixNode/rpi-windows-arm64-drivers
+          ref: d1d36f460ab96f37d6b28ba1f6a634cbc708b372
+          path: upstream
+
+      - name: Install NuGet CLI
+        uses: NuGet/setup-nuget@v2
+
+      - name: Restore pinned WDK and SDK packages
+        shell: pwsh
+        run: |
+          nuget restore ./ci/wdk-packages.config -PackagesDirectory ./packages -Source https://api.nuget.org/v3/index.json -NonInteractive -Verbosity normal
+          if ($LASTEXITCODE -ne 0) { throw "NuGet restore failed: $LASTEXITCODE" }
+
+      - name: Build ARM64 driver
+        shell: pwsh
+        run: |
+          $kitVersion = "10.0.26100.0"
+          $wdkRoot = Join-Path $env:GITHUB_WORKSPACE "packages/Microsoft.Windows.WDK.arm64.10.0.26100.1/c"
+          $required = @(
+            (Join-Path $wdkRoot "Include/$kitVersion/km/ntddsd.h"),
+            (Join-Path $wdkRoot "Include/$kitVersion/km/ndis.h"),
+            (Join-Path $wdkRoot "Lib/$kitVersion/km/arm64/sdbus.lib"),
+            (Join-Path $wdkRoot "bin/$kitVersion/x86/Inf2Cat.exe")
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+              throw "WDK NuGet layout/prerequisite missing: $file"
+            }
+          }
+
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found: $vswhere" }
+          $vs = & $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath
+          if (-not $vs) { throw "Visual Studio 2022 ARM64 C++ tools are missing on this runner." }
+          $vcvars = Join-Path $vs "VC/Auxiliary/Build/vcvarsall.bat"
+          if (-not (Test-Path $vcvars)) { throw "vcvarsall.bat not found: $vcvars" }
+
+          $sdkBin = "C:/Program Files (x86)/Windows Kits/10/bin/$kitVersion/x86"
+          if (Test-Path (Join-Path $sdkBin "rc.exe")) {
+            $env:PATH = "$sdkBin;$env:PATH"
+          }
+          $env:WDKContentRoot = $wdkRoot
+
+          $source = Join-Path $env:GITHUB_WORKSPACE "upstream/drivers/wifi-cyw43455"
+          $output = Join-Path $env:GITHUB_WORKSPACE "build-output"
+          & (Join-Path $source "build.ps1") -Source $source -Output $output -WdkRoot $wdkRoot -SdkVersion $kitVersion -WdkVersion $kitVersion -Configuration Release
+          if (-not (Test-Path (Join-Path $output "cyw43455/cyw43455.sys"))) {
+            throw "Driver build did not produce cyw43455.sys"
+          }
+
+      - name: Validate and prepare Pi 400 FN1-only artifact
+        shell: pwsh
+        run: |
+          ./ci/Prepare-Pi400Artifact.ps1 -BuildOutput ./build-output -UpstreamRoot ./upstream -Destination ./artifact/Pi400-CYW43455-FN1 -UpstreamCommit d1d36f460ab96f37d6b28ba1f6a634cbc708b372
+
+      - name: Upload unsigned driver package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pi400-CYW43455-FN1-${{ github.sha }}
+          path: artifact/Pi400-CYW43455-FN1
+          if-no-files-found: error
+          retention-days: 30
